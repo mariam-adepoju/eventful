@@ -4,10 +4,12 @@ import { ValidationPipe, Logger, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
   const port = app.get(ConfigService).getOrThrow<number>('PORT');
+  app.use(cookieParser());
 
   app.use(helmet());
   app.setGlobalPrefix('api');
@@ -22,6 +24,7 @@ async function bootstrap() {
 
   const docs = new DocumentBuilder()
     .setTitle('Eventful API')
+    .setDescription('API documentation for the Eventful application')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

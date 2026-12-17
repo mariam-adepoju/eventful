@@ -19,6 +19,8 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     this.pool = new Pool({
       connectionString: config.getOrThrow<string>('DATABASE_URL'),
       max: 10, // Maximum number of connections in the pool
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
     });
 
     this.pool.on('error', (error) => {

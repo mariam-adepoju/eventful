@@ -7,8 +7,13 @@ export class HealthController {
   constructor(private readonly database: DatabaseService) {}
 
   @Get()
-  async check() {
-    await this.database.db.execute(sql`SELECT 1`);
+  check() {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  }
+
+  @Get('ready')
+  async readiness() {
+    await this.database.db.execute(sql`SELECT 1`);
+    return { status: 'ready', timestamp: new Date().toISOString() };
   }
 }

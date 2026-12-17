@@ -1,26 +1,56 @@
 import { validateEnv } from './env.validation.js';
 
 describe('validateEnv', () => {
-  const databaseUrl = 'postgresql://user:password@localhost:5432/eventful';
+  const validEnv = {
+    NODE_ENV: 'production',
+    APP_NAME: 'eventful',
+    APP_URL: 'https://eventful.example.com',
+    DATABASE_URL: 'postgresql://user:password@localhost:5432/eventful',
+    JWT_ACCESS_SECRET: 'a-test-access-secret-that-is-at-least-32-characters',
+    JWT_ACCESS_EXPIRES_IN: '15m',
+    JWT_REFRESH_SECRET: 'a-test-refresh-secret-that-is-at-least-32-characters',
+    JWT_REFRESH_EXPIRES_IN: '7d',
+  };
 
   it('coerces the port and applies defaults', () => {
-    expect(validateEnv({ PORT: '4300', DATABASE_URL: databaseUrl })).toEqual({
+    expect(validateEnv({ ...validEnv, PORT: '4300' })).toEqual({
+      ...validEnv,
       PORT: 4300,
-      APP_NAME: 'Eventful',
-      DATABASE_URL: databaseUrl,
+    });
+
+    expect(validateEnv(validEnv)).toEqual({
+      ...validEnv,
+      PORT: 3000,
     });
   });
 
   it('rejects invalid ports and non-PostgreSQL database URLs', () => {
+    expect(() => validateEnv({ ...validEnv, PORT: 'not-a-port' })).toThrow();
     expect(() =>
-      validateEnv({ PORT: 'not-a-port', DATABASE_URL: databaseUrl }),
-    ).toThrow();
-    expect(() =>
-      validateEnv({ DATABASE_URL: 'https://localhost/eventful' }),
+      validateEnv({ ...validEnv, DATABASE_URL: 'https://localhost/eventful' }),
     ).toThrow();
   });
 
-  it('requires a database URL', () => {
+  it('requires the database and JWT configuration', () => {
     expect(() => validateEnv({})).toThrow();
+    expect(() => {
+      const { JWT_ACCESS_SECRET: _access, ...withoutAccessSecret } = validEnv;
+      validateEnv(withoutAccessSecret);
+    }).toThrow();
+  });
+
+  it('requires the access JWT secret to be at least 32 bytes', () => {
+    expect(() =>
+      validateEnv({ ...validEnv, JWT_ACCESS_SECRET: 'a'.repeat(31) }),
+    ).toThrow();
+    expect(() =>
+      validateEnv({ ...validEnv, JWT_ACCESS_SECRET: '😀'.repeat(8) }),
+    ).not.toThrow();
+  });
+
+  it('requires the access-token expiration to use a supported duration unit', () => {
+    expect(() =>
+      validateEnv({ ...validEnv, JWT_ACCESS_EXPIRES_IN: '15' }),
+    ).toThrow();
   });
 });

@@ -7,7 +7,8 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
-  role: roleEnum('role').notNull(),
+  hashedRefreshToken: text('hashed_refresh_token'),
+  role: roleEnum('role').notNull().default('EVENTEE'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -19,3 +20,5 @@ export const users = pgTable('users', {
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+
+export type Role = (typeof roleEnum.enumValues)[number]; // 'CREATOR' | 'EVENTEE'
