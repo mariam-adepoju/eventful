@@ -1,10 +1,15 @@
-import { INestApplication, VersioningType } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { DatabaseService } from './../src/database/database.service.js';
 import { UsersService } from './../src/users/users.service.js';
+import { EventsRepository } from './../src/events/events.repository.js';
 
 describe('App (e2e)', () => {
   let app: INestApplication<App>;
@@ -27,12 +32,17 @@ describe('App (e2e)', () => {
           email: data.email,
           passwordHash: data.passwordHash,
           hashedRefreshToken: null,
+          hashedRefreshTokens: [],
           role: 'EVENTEE',
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         }),
         saveRefreshTokenHash: async () => undefined,
         replaceRefreshTokenHash: async () => true,
+      })
+      .overrideProvider(EventsRepository)
+      .useValue({
+        findPublic: async () => ({ items: [], total: 0 }),
       })
       .compile();
 
@@ -42,6 +52,13 @@ describe('App (e2e)', () => {
       type: VersioningType.URI,
       defaultVersion: '1',
     });
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
     await app.init();
   });
 
@@ -80,6 +97,17 @@ describe('App (e2e)', () => {
         expect(body.success).toBe(true);
         expect(body.data.accessToken).toEqual(expect.any(String));
         expect(body.data.user.role).toBe('EVENTEE');
+      });
+  });
+
+  it('lists public events', () => {
+    return request(app.getHttpServer())
+      .get('/api/v1/events')
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.success).toBe(true);
+        expect(body.data).toEqual([]);
+        expect(body.meta.total).toBe(0);
       });
   });
 

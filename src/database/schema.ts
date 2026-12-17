@@ -1,4 +1,14 @@
-import { pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['CREATOR', 'EVENTEE']);
 
@@ -8,6 +18,10 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   hashedRefreshToken: text('hashed_refresh_token'),
+  hashedRefreshTokens: text('hashed_refresh_tokens')
+    .array()
+    .notNull()
+    .default([]),
   role: roleEnum('role').notNull().default('EVENTEE'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
@@ -22,3 +36,64 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 
 export type Role = (typeof roleEnum.enumValues)[number]; // 'CREATOR' | 'EVENTEE'
+
+export const eventStatusEnum = pgEnum('event_status', [
+  'DRAFT',
+  'PUBLISHED',
+  'CANCELLED',
+]);
+
+export const events = pgTable(
+  'events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    creatorId: uuid('creator_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    slug: text('slug').notNull().unique(),
+    description: text('description').notNull(),
+    category: text('category').notNull(),
+    venue: text('venue'),
+    address: text('address'),
+    onlineUrl: text('online_url'),
+    imageUrl: text('image_url'),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+    timezone: text('timezone').notNull().default('Africa/Lagos'),
+    price: integer('price').notNull().default(0), // kobo; 0 = free
+    currency: text('currency').notNull().default('NGN'),
+    capacity: integer('capacity').notNull(),
+    ticketsSold: integer('tickets_sold').notNull().default(0),
+    status: eventStatusEnum('status').notNull().default('DRAFT'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('events_creator_idx').on(t.creatorId),
+    index('events_status_start_idx').on(t.status, t.startAt),
+    index('events_category_idx').on(t.category),
+    check('events_capacity_positive', sql`${t.capacity} > 0`),
+    check('events_price_not_negative', sql`${t.price} >= 0`),
+    check('events_ends_after_start', sql`${t.endAt} > ${t.startAt}`),
+    check(
+      'events_not_oversold',
+      sql`${t.ticketsSold} >= 0 AND ${t.ticketsSold} <= ${t.capacity}`,
+    ),
+    check(
+      'events_has_location',
+      sql`(${t.venue} IS NOT NULL AND btrim(${t.venue}) <> '') OR (${t.onlineUrl} IS NOT NULL AND btrim(${t.onlineUrl}) <> '')`,
+    ),
+  ],
+);
+
+export type Event = typeof events.$inferSelect;
+export type NewEvent = typeof events.$inferInsert;
+export type EventStatus = (typeof eventStatusEnum.enumValues)[number];

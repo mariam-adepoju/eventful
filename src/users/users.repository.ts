@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service.js';
 import { type NewUser, type User, users } from '../database/schema.js';
 
@@ -49,9 +49,24 @@ export class UsersRepository {
     id: string,
     hashedRefreshToken: string | null,
   ): Promise<void> {
+    if (hashedRefreshToken) {
+      await this.database.db
+        .update(users)
+        .set({
+          hashedRefreshToken,
+          hashedRefreshTokens: sql`array_append(COALESCE(${users.hashedRefreshTokens}, ARRAY[]::text[]), ${hashedRefreshToken})`,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id));
+      return;
+    }
     await this.database.db
       .update(users)
-      .set({ hashedRefreshToken, updatedAt: new Date() })
+      .set({
+        hashedRefreshToken: null,
+        hashedRefreshTokens: [],
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, id));
   }
 
@@ -62,7 +77,11 @@ export class UsersRepository {
   ): Promise<boolean> {
     const [user] = await this.database.db
       .update(users)
-      .set({ hashedRefreshToken, updatedAt: new Date() })
+      .set({
+        hashedRefreshToken,
+        hashedRefreshTokens: sql`array_replace(COALESCE(${users.hashedRefreshTokens}, ARRAY[]::text[]), ${expectedHash}, ${hashedRefreshToken})`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(users.id, id),

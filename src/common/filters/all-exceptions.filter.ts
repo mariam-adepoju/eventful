@@ -9,6 +9,7 @@ import {
 import type { Request, Response } from 'express';
 import {
   getPgErrorCode,
+  PG_CHECK_VIOLATION,
   PG_FOREIGN_KEY_VIOLATION,
   PG_INVALID_TEXT_REPRESENTATION,
   PG_NOT_NULL_VIOLATION,
@@ -87,6 +88,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     switch (getPgErrorCode(exception)) {
+      case PG_CHECK_VIOLATION:
+        return {
+          status: 400,
+          error: 'BAD REQUEST',
+          message: 'The submitted data violates a data constraint',
+        };
       case PG_UNIQUE_VIOLATION:
         return {
           status: 409,
