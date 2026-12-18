@@ -50,16 +50,12 @@ export class AuthService {
     }
 
     const user = await this.users.findByIdWithRefreshToken(payload.sub);
-    const storedHashes = user
-      ? [
-          ...(user.hashedRefreshToken ? [user.hashedRefreshToken] : []),
-          ...(user.hashedRefreshTokens ?? []),
-        ]
-      : [];
-    const storedHash = storedHashes.find((hash) =>
-      tokenMatchesHash(refreshToken, hash),
-    );
-    if (!user || !storedHash) {
+    const storedHash = user?.hashedRefreshToken;
+    if (
+      !user ||
+      !storedHash ||
+      !tokenMatchesHash(refreshToken, storedHash)
+    ) {
       // unknown user, logged out, or this token was already rotated
       throw new UnauthorizedException('Invalid or expired refresh token');
     }

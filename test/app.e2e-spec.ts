@@ -147,6 +147,12 @@ describe('App (e2e)', () => {
       });
   });
 
+  it('registers the ticket routes', () => {
+    return request(app.getHttpServer())
+      .get('/api/v1/tickets/me')
+      .expect(401);
+  });
+
   it('creates a free ticket purchase through the authenticated HTTP route', async () => {
     purchasesRepository.expireStalePending.mockResolvedValue(0);
     purchasesRepository.createWithReservation.mockResolvedValue({

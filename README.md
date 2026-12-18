@@ -31,6 +31,16 @@
 $ npm install
 ```
 
+## Configuration
+
+Copy `.env.example` to `.env` and replace the placeholders. Generate unique secrets with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+Use different values for `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`. The example values satisfy local validation only; never use them in a deployed environment. Keep `QR_SIGNING_SECRET` stable after issuing tickets, since changing it invalidates existing QR codes. Never commit `.env`.
+
 ## Compile and run the project
 
 ```bash

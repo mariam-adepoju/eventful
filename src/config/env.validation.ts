@@ -29,6 +29,9 @@ const envSchema = z
         'sk_',
         'must be a Paystack secret key (sk_test_… or sk_live_…)',
       ),
+    QR_SIGNING_SECRET: z
+      .string()
+      .min(32, 'QR_SIGNING_SECRET must be at least 32 characters'),
     JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
     JWT_ACCESS_EXPIRES_IN: duration('JWT_ACCESS_EXPIRES_IN'),
     JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET'),

@@ -11,6 +11,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { EventsModule } from './events/events.module.js';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PurchasesModule } from './purchases/purchases.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
+import { AnalyticsModule } from './analytics/analytics.module.js';
 
 @Module({
   imports: [
@@ -27,6 +29,8 @@ import { PurchasesModule } from './purchases/purchases.module.js';
     EventsModule,
     HealthModule,
     PurchasesModule,
+    TicketsModule,
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

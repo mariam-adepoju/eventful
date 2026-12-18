@@ -121,6 +121,59 @@ describe('AuthService', () => {
     );
   });
 
+  it('only allows the current login session to refresh, then rejects it after logout', async () => {
+    let currentHash: string | null = null;
+    const hashes: string[] = [];
+    users.findByEmailWithHash.mockResolvedValue(user);
+    users.findByIdWithRefreshToken.mockImplementation(async () => ({
+      ...user,
+      hashedRefreshToken: currentHash,
+      hashedRefreshTokens: hashes,
+    }));
+    users.saveRefreshTokenHash.mockImplementation(async (_id, hash) => {
+      currentHash = hash;
+      if (hash) hashes.push(hash);
+    });
+    users.replaceRefreshTokenHash.mockImplementation(
+      async (_id, expectedHash, newHash) => {
+        if (currentHash !== expectedHash) return false;
+        currentHash = newHash;
+        hashes.push(newHash);
+        return true;
+      },
+    );
+    passwords.verify.mockResolvedValue(true);
+    jwt.signAsync
+      .mockReset()
+      .mockResolvedValueOnce('access-A')
+      .mockResolvedValueOnce('refresh-A')
+      .mockResolvedValueOnce('access-B')
+      .mockResolvedValueOnce('refresh-B')
+      .mockResolvedValueOnce('access-C')
+      .mockResolvedValueOnce('refresh-C');
+    jwt.verifyAsync.mockResolvedValue({
+      sub: user.id,
+      role: 'EVENTEE',
+      tokenUse: 'refresh',
+    });
+
+    const credentials = { email: user.email, password: 'StrongPass123' };
+    const sessionA = await service.login(credentials);
+    const sessionB = await service.login(credentials);
+
+    await expect(service.refresh(sessionA.refreshToken)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(service.refresh(sessionB.refreshToken)).resolves.toMatchObject({
+      refreshToken: 'refresh-C',
+    });
+
+    await service.logout(user.id);
+    await expect(service.refresh('refresh-C')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
   it('rejects refresh tokens with the wrong token use', async () => {
     jwt.verifyAsync.mockResolvedValue({
       sub: user.id,
