@@ -10,6 +10,7 @@ import { ResponseInterceptor } from './common/middleware/response.interceptor.js
 import { AuthModule } from './auth/auth.module.js';
 import { EventsModule } from './events/events.module.js';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { PurchasesModule } from './purchases/purchases.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     AuthModule,
     EventsModule,
     HealthModule,
+    PurchasesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

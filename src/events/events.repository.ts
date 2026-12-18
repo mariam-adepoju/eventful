@@ -39,26 +39,26 @@ export class EventsRepository {
   }
 
   async insert(values: NewEvent): Promise<Event> {
-    const [row] = await this.db.insert(events).values(values).returning();
-    return row!;
+    const [event] = await this.db.insert(events).values(values).returning();
+    return event;
   }
 
   async findById(id: string): Promise<Event | undefined> {
-    const [row] = await this.db
+    const [event] = await this.db
       .select()
       .from(events)
       .where(eq(events.id, id))
       .limit(1);
-    return row;
+    return event;
   }
 
   async findBySlug(slug: string): Promise<Event | undefined> {
-    const [row] = await this.db
+    const [event] = await this.db
       .select()
       .from(events)
       .where(eq(events.slug, slug))
       .limit(1);
-    return row;
+    return event;
   }
 
   /** Returns undefined if the event is CANCELLED (or missing). */
@@ -66,14 +66,14 @@ export class EventsRepository {
     id: string,
     values: Partial<NewEvent>,
   ): Promise<Event | undefined> {
-    const [row] = await this.db
+    const [event] = await this.db
       .update(events)
       .set(values)
       .where(
         and(eq(events.id, id), inArray(events.status, ['DRAFT', 'PUBLISHED'])),
       )
       .returning();
-    return row;
+    return event;
   }
 
   /** Atomic: only succeeds if the event is currently in one of `from`. */
@@ -83,7 +83,7 @@ export class EventsRepository {
     to: EventStatus,
   ): Promise<Event | undefined> {
     const now = new Date();
-    const [row] = await this.db
+    const [event] = await this.db
       .update(events)
       .set({
         status: to,
@@ -92,7 +92,7 @@ export class EventsRepository {
       })
       .where(and(eq(events.id, id), inArray(events.status, from)))
       .returning();
-    return row;
+    return event;
   }
 
   async deleteDraft(id: string): Promise<boolean> {

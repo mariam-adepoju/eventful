@@ -23,16 +23,11 @@ import {
   resolveUpdatedSchedule,
 } from './events.rules.js';
 
-/**
- * Orchestrates event use-cases: load -> check rules (events.rules.ts) -> save (repository).
- * No SQL here, and no validation details: those live in the repository and the rules file.
- */
 @Injectable()
 export class EventsService {
-  constructor(private readonly repo: EventsRepository) {}
+  constructor(private readonly eventsRepo: EventsRepository) {}
 
-  // ---------- writes ----------
-
+  // create event
   async create(creatorId: string, dto: CreateEventDto): Promise<Event> {
     const startAt = new Date(dto.startAt);
     const endAt = new Date(dto.endAt);
@@ -42,7 +37,7 @@ export class EventsService {
     // A slug collision is very unlikely (random suffix) but possible: retry a few times.
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        return await this.repo.insert({
+        return await this.eventsRepo.insert({
           creatorId,
           title: dto.title,
           slug: uniqueSlug(dto.title),
@@ -80,7 +75,7 @@ export class EventsService {
     assertSalesConstraints(event, dto);
 
     const { startAt: _ignored1, endAt: _ignored2, ...fields } = dto;
-    const updated = await this.repo.update(id, {
+    const updated = await this.eventsRepo.update(id, {
       ...fields,
       ...(dto.startAt ? { startAt } : {}),
       ...(dto.endAt ? { endAt } : {}),
@@ -100,7 +95,11 @@ export class EventsService {
         'Start time has already passed. Update the dates before publishing',
       );
     }
-    const published = await this.repo.transition(id, ['DRAFT'], 'PUBLISHED');
+    const published = await this.eventsRepo.transition(
+      id,
+      ['DRAFT'],
+      'PUBLISHED',
+    );
     if (!published)
       throw new ConflictException('Only draft events can be published');
     return published;
@@ -110,7 +109,7 @@ export class EventsService {
     const event = await this.getOwned(creatorId, id);
     if (event.status === 'CANCELLED')
       throw new ConflictException('Event is already cancelled');
-    const cancelled = await this.repo.transition(
+    const cancelled = await this.eventsRepo.transition(
       id,
       ['DRAFT', 'PUBLISHED'],
       'CANCELLED',
@@ -124,10 +123,9 @@ export class EventsService {
     const msg =
       'Only draft events can be deleted. Cancel a published event instead';
     if (event.status !== 'DRAFT') throw new ConflictException(msg);
-    if (!(await this.repo.deleteDraft(id))) throw new ConflictException(msg);
+    if (!(await this.eventsRepo.deleteDraft(id)))
+      throw new ConflictException(msg);
   }
-
-  // ---------- reads ----------
 
   async listPublic(query: ListEventsQueryDto): Promise<Paginated<Event>> {
     const from = query.from ? new Date(query.from) : undefined;
@@ -135,7 +133,7 @@ export class EventsService {
     if (from && to && to.getTime() < from.getTime()) {
       throw new BadRequestException('"from" must be before or equal to "to"');
     }
-    const { items, total } = await this.repo.findPublic(
+    const { items, total } = await this.eventsRepo.findPublic(
       {
         search: query.search?.trim() || undefined,
         category: query.category,
@@ -153,7 +151,7 @@ export class EventsService {
     creatorId: string,
     query: MyEventsQueryDto,
   ): Promise<Paginated<Event>> {
-    const { items, total } = await this.repo.findByCreator(
+    const { items, total } = await this.eventsRepo.findByCreator(
       creatorId,
       query.status,
       query.page,
@@ -164,11 +162,11 @@ export class EventsService {
 
   /** Direct links: cancelled and ended events stay visible; drafts are private. */
   async getPublicById(id: string): Promise<Event> {
-    return this.visibleOrThrow(await this.repo.findById(id));
+    return this.notFoundEvent(await this.eventsRepo.findById(id));
   }
 
   async getPublicBySlug(slug: string): Promise<Event> {
-    return this.visibleOrThrow(await this.repo.findBySlug(slug));
+    return this.notFoundEvent(await this.eventsRepo.findBySlug(slug));
   }
 
   async getMine(creatorId: string, id: string): Promise<Event> {
@@ -177,22 +175,20 @@ export class EventsService {
 
   /** For other modules (purchases, tickets, analytics). Unfiltered by status. */
   async getByIdOrThrow(id: string): Promise<Event> {
-    const event = await this.repo.findById(id);
+    const event = await this.eventsRepo.findById(id);
     if (!event) throw new NotFoundException('Event not found');
     return event;
   }
 
-  // ---------- helpers ----------
-
   private async getOwned(creatorId: string, id: string): Promise<Event> {
-    const event = await this.repo.findById(id);
+    const event = await this.eventsRepo.findById(id);
     if (!event) throw new NotFoundException('Event not found');
     if (event.creatorId !== creatorId)
       throw new ForbiddenException('You do not own this event');
     return event;
   }
 
-  private visibleOrThrow(event: Event | undefined): Event {
+  private notFoundEvent(event: Event | undefined): Event {
     if (!event || event.status === 'DRAFT')
       throw new NotFoundException('Event not found');
     return event;

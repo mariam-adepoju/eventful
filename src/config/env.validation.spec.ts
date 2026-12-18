@@ -6,6 +6,7 @@ describe('validateEnv', () => {
     APP_NAME: 'eventful',
     APP_URL: 'https://eventful.example.com',
     DATABASE_URL: 'postgresql://user:password@localhost:5432/eventful',
+    PAYSTACK_SECRET_KEY: 'sk_test_dummy_key_for_tests',
     JWT_ACCESS_SECRET: 'a-test-access-secret-that-is-at-least-32-characters',
     JWT_ACCESS_EXPIRES_IN: '15m',
     JWT_REFRESH_SECRET: 'a-test-refresh-secret-that-is-at-least-32-characters',

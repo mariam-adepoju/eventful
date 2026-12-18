@@ -10,6 +10,39 @@ import { AppModule } from './../src/app.module.js';
 import { DatabaseService } from './../src/database/database.service.js';
 import { UsersService } from './../src/users/users.service.js';
 import { EventsRepository } from './../src/events/events.repository.js';
+import { PurchasesRepository } from './../src/purchases/purchases.repository.js';
+import { MAX_TICKETS_PER_USER } from './../src/purchases/purchases.constants.js';
+
+const eventId = 'c41ef56f-6109-4ab9-8428-24671ca1a301';
+const purchaseId = 'e983aa35-f865-4e49-988c-2ca622c61020';
+const event = {
+  id: eventId,
+  creatorId: '4dfaa9a7-4ab1-4e77-a5e2-b9ce9bdf3e12',
+  title: 'Free Community Meetup',
+  slug: 'free-community-meetup-a1b2c3',
+  description: 'A free community meetup.',
+  category: 'MEETUP',
+  venue: 'Community Hall',
+  address: 'Lagos',
+  onlineUrl: null,
+  imageUrl: null,
+  startAt: new Date(Date.now() + 24 * 3600_000),
+  endAt: new Date(Date.now() + 48 * 3600_000),
+  timezone: 'Africa/Lagos',
+  price: 0,
+  currency: 'NGN',
+  capacity: 100,
+  ticketsSold: 0,
+  status: 'PUBLISHED' as const,
+  publishedAt: new Date(),
+  cancelledAt: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+const purchasesRepository = {
+  expireStalePending: vi.fn(),
+  createWithReservation: vi.fn(),
+};
 
 describe('App (e2e)', () => {
   let app: INestApplication<App>;
@@ -43,7 +76,10 @@ describe('App (e2e)', () => {
       .overrideProvider(EventsRepository)
       .useValue({
         findPublic: async () => ({ items: [], total: 0 }),
+        findById: async (id: string) => (id === eventId ? event : undefined),
       })
+      .overrideProvider(PurchasesRepository)
+      .useValue(purchasesRepository)
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -109,6 +145,57 @@ describe('App (e2e)', () => {
         expect(body.data).toEqual([]);
         expect(body.meta.total).toBe(0);
       });
+  });
+
+  it('creates a free ticket purchase through the authenticated HTTP route', async () => {
+    purchasesRepository.expireStalePending.mockResolvedValue(0);
+    purchasesRepository.createWithReservation.mockResolvedValue({
+      purchase: {
+        id: purchaseId,
+        userId: 'f14d9120-9306-4f79-ae48-75c45245ea31',
+        eventId,
+        quantity: 2,
+        unitPrice: 0,
+        totalAmount: 0,
+        currency: 'NGN',
+        status: 'PAID',
+        reference: 'EVT-TESTREFERENCE',
+        authorizationUrl: null,
+        accessCode: null,
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+        paidAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+
+    const registration = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Ada Lovelace',
+        email: 'purchase@example.com',
+        password: 'StrongPass123',
+        role: 'EVENTEE',
+      })
+      .expect(201);
+    const accessToken = registration.body.data.accessToken as string;
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/events/${eventId}/purchases`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ quantity: 2 })
+      .expect(201)
+      .expect(({ body }) => {
+        expect(body.success).toBe(true);
+        expect(body.data.purchase.id).toBe(purchaseId);
+        expect(body.data.purchase.status).toBe('PAID');
+        expect(body.data.checkout).toBeNull();
+      });
+
+    expect(purchasesRepository.createWithReservation).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId, quantity: 2 }),
+      MAX_TICKETS_PER_USER,
+    );
   });
 
   afterEach(async () => {

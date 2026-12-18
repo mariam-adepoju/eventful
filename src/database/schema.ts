@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   index,
+  uniqueIndex,
   integer,
   pgEnum,
   pgTable,
@@ -97,3 +98,85 @@ export const events = pgTable(
 export type Event = typeof events.$inferSelect;
 export type NewEvent = typeof events.$inferInsert;
 export type EventStatus = (typeof eventStatusEnum.enumValues)[number];
+
+export const purchaseStatusEnum = pgEnum('purchase_status', [
+  'PENDING', // seats held, waiting for payment (15 min)
+  'PAID',
+  'FAILED', // cancelled by the buyer or Paystack init failed
+  'EXPIRED', // hold ran out before payment
+  'REFUND_REQUIRED', // money received but we could not issue tickets
+]);
+
+export const purchases = pgTable(
+  'purchases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id),
+    quantity: integer('quantity').notNull(),
+    unitPrice: integer('unit_price').notNull(), // kobo, copied from the event at purchase time
+    totalAmount: integer('total_amount').notNull(), // kobo
+    currency: text('currency').notNull(),
+    status: purchaseStatusEnum('status').notNull().default('PENDING'),
+    reference: text('reference').notNull().unique(), // our id for the Paystack transaction
+    authorizationUrl: text('authorization_url'),
+    accessCode: text('access_code'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('purchases_user_idx').on(t.userId),
+    index('purchases_event_status_idx').on(t.eventId, t.status),
+    index('purchases_status_expires_idx').on(t.status, t.expiresAt),
+    // A user can only have ONE unpaid checkout per event (stops seat hoarding).
+    uniqueIndex('purchases_one_pending_per_user_event')
+      .on(t.userId, t.eventId)
+      .where(sql`${t.status} = 'PENDING'`),
+    check('purchases_quantity_positive', sql`${t.quantity} > 0`),
+    check(
+      'purchases_total_matches',
+      sql`${t.totalAmount} = ${t.quantity} * ${t.unitPrice}`,
+    ),
+  ],
+);
+
+/** One row per admitted person. QR codes and check-in (next module) hang off this table. */
+export const tickets = pgTable(
+  'tickets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    purchaseId: uuid('purchase_id')
+      .notNull()
+      .references(() => purchases.id),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('tickets_purchase_idx').on(t.purchaseId),
+    index('tickets_event_idx').on(t.eventId),
+    index('tickets_user_idx').on(t.userId),
+  ],
+);
+
+export type Purchase = typeof purchases.$inferSelect;
+export type Ticket = typeof tickets.$inferSelect;
+export type PurchaseStatus = (typeof purchaseStatusEnum.enumValues)[number];

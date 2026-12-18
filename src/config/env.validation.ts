@@ -23,6 +23,12 @@ const envSchema = z
       .refine((v) => /^postgres(?:ql)?:\/\//i.test(v), {
         message: 'DATABASE_URL must be a PostgreSQL connection URL',
       }),
+    PAYSTACK_SECRET_KEY: z
+      .string()
+      .startsWith(
+        'sk_',
+        'must be a Paystack secret key (sk_test_… or sk_live_…)',
+      ),
     JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
     JWT_ACCESS_EXPIRES_IN: duration('JWT_ACCESS_EXPIRES_IN'),
     JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET'),
