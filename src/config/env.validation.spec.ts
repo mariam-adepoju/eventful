@@ -55,4 +55,14 @@ describe('validateEnv', () => {
       validateEnv({ ...validEnv, JWT_ACCESS_EXPIRES_IN: '15' }),
     ).toThrow();
   });
+
+  it('accepts an optional Redis URL and rejects invalid values', () => {
+    expect(
+      validateEnv({ ...validEnv, REDIS_URL: 'redis://localhost:6379' }),
+    ).toMatchObject({ REDIS_URL: 'redis://localhost:6379' });
+    expect(() =>
+      validateEnv({ ...validEnv, REDIS_URL: 'localhost:6379' }),
+    ).toThrow();
+    expect(validateEnv(validEnv)).not.toHaveProperty('REDIS_URL');
+  });
 });

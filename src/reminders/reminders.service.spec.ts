@@ -1,6 +1,9 @@
 import type { ConfigService } from '@nestjs/config';
 import type { EmailService } from '../email/email.service.js';
-import type { DueReminder, RemindersRepository } from './reminders.repository.js';
+import type {
+  DueReminder,
+  RemindersRepository,
+} from './reminders.repository.js';
 import { RemindersService } from './reminders.service.js';
 
 describe('RemindersService', () => {
@@ -67,5 +70,22 @@ describe('RemindersService', () => {
     expect(repo.markSkipped).toHaveBeenCalledWith('delivery-id');
     expect(repo.markSent).not.toHaveBeenCalled();
     expect(repo.markFailed).not.toHaveBeenCalled();
+  });
+
+  it('sends a delivery after the repository claims it for retry', async () => {
+    repo.findRetryable.mockResolvedValue([
+      { ...due, deliveryId: 'stale-delivery-id' },
+    ]);
+    repo.claimRetry.mockResolvedValue(true);
+    email.send.mockResolvedValue('SENT');
+
+    await expect(service.processDue()).resolves.toEqual({
+      sent: 1,
+      failed: 0,
+      skipped: 0,
+    });
+
+    expect(repo.claimRetry).toHaveBeenCalledWith('stale-delivery-id');
+    expect(repo.markSent).toHaveBeenCalledWith('stale-delivery-id');
   });
 });

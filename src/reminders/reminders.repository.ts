@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, or, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service.js';
 import {
   eventReminders,
@@ -12,6 +12,7 @@ import {
 import {
   MAX_SEND_ATTEMPTS,
   RETRY_AFTER_MINUTES,
+  STALE_CLAIM_MINUTES,
 } from './reminders.constants.js';
 
 /** One email we owe somebody. */
@@ -317,9 +318,17 @@ export class RemindersRepository {
       .innerJoin(users, eq(users.id, reminderDeliveries.userId))
       .where(
         and(
-          eq(reminderDeliveries.status, 'FAILED'),
-          sql`${reminderDeliveries.attempts} < ${MAX_SEND_ATTEMPTS}`,
-          sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${RETRY_AFTER_MINUTES} * interval '1 minute')`,
+          or(
+            and(
+              eq(reminderDeliveries.status, 'FAILED'),
+              sql`${reminderDeliveries.attempts} < ${MAX_SEND_ATTEMPTS}`,
+              sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${RETRY_AFTER_MINUTES} * interval '1 minute')`,
+            ),
+            and(
+              eq(reminderDeliveries.status, 'PENDING'),
+              sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${STALE_CLAIM_MINUTES} * interval '1 minute')`,
+            ),
+          ),
           eq(events.status, 'PUBLISHED'),
           gt(events.startAt, now),
         ),
@@ -328,22 +337,50 @@ export class RemindersRepository {
     return rows.map((r) => ({ ...r, source: r.source as 'CREATOR' | 'SELF' }));
   }
 
-  /** FAILED -> PENDING and count the attempt. False if someone else got there first. */
-  async claimRetry(id: string): Promise<boolean> {
+  /** Reclaims an abandoned send or retries a failed one. False if another run got there first. */
+  async claimRetry(id: string, now = new Date()): Promise<boolean> {
+    const nowTs = sql`${now.toISOString()}::timestamptz`;
     const rows = await this.db
       .update(reminderDeliveries)
       .set({
         status: 'PENDING',
         attempts: sql`${reminderDeliveries.attempts} + 1`,
+        updatedAt: now,
       })
       .where(
         and(
           eq(reminderDeliveries.id, id),
-          eq(reminderDeliveries.status, 'FAILED'),
           sql`${reminderDeliveries.attempts} < ${MAX_SEND_ATTEMPTS}`,
+          or(
+            and(
+              eq(reminderDeliveries.status, 'FAILED'),
+              sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${RETRY_AFTER_MINUTES} * interval '1 minute')`,
+            ),
+            and(
+              eq(reminderDeliveries.status, 'PENDING'),
+              sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${STALE_CLAIM_MINUTES} * interval '1 minute')`,
+            ),
+          ),
         ),
       )
       .returning({ id: reminderDeliveries.id });
-    return rows.length > 0;
+    if (rows.length > 0) return true;
+
+    await this.db
+      .update(reminderDeliveries)
+      .set({
+        status: 'FAILED',
+        error: 'Reminder delivery claim expired after the final attempt',
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(reminderDeliveries.id, id),
+          eq(reminderDeliveries.status, 'PENDING'),
+          sql`${reminderDeliveries.attempts} >= ${MAX_SEND_ATTEMPTS}`,
+          sql`${reminderDeliveries.updatedAt} <= ${nowTs} - (${STALE_CLAIM_MINUTES} * interval '1 minute')`,
+        ),
+      );
+    return false;
   }
 }

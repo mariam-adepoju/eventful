@@ -17,12 +17,15 @@ const envSchema = z
       .default('development'),
     APP_NAME: z.string().trim().min(1).default('Eventful'),
     APP_URL: z.string().url(),
-    DATABASE_URL: z
-      .string()
+    REDIS_URL: z
       .url()
-      .refine((v) => /^postgres(?:ql)?:\/\//i.test(v), {
-        message: 'DATABASE_URL must be a PostgreSQL connection URL',
-      }),
+      .refine((value) => /^rediss?:\/\//i.test(value), {
+        message: 'REDIS_URL must use the redis:// or rediss:// protocol',
+      })
+      .optional(),
+    DATABASE_URL: z.url().refine((v) => /^postgres(?:ql)?:\/\//i.test(v), {
+      message: 'DATABASE_URL must be a PostgreSQL connection URL',
+    }),
     PAYSTACK_SECRET_KEY: z
       .string()
       .startsWith(

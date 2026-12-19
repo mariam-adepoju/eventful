@@ -1,6 +1,11 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { ValidationPipe, Logger, VersioningType } from '@nestjs/common';
+import {
+  ValidationPipe,
+  Logger,
+  RequestMethod,
+  VersioningType,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -12,7 +17,9 @@ async function bootstrap() {
   app.use(cookieParser());
 
   app.use(helmet());
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: [{ path: 'events/:slug', method: RequestMethod.GET }],
+  });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(
     new ValidationPipe({
@@ -24,11 +31,24 @@ async function bootstrap() {
 
   const docs = new DocumentBuilder()
     .setTitle('Eventful API')
-    .setDescription('API documentation for the Eventful application')
-    .setVersion('1.0')
+    .setDescription(
+      'Event discovery, ticket purchases, QR check-in, reminders, analytics, and social sharing. Authenticate with a bearer access token where required.',
+    )
+    .setVersion('1.0.0')
     .addBearerAuth()
     .build();
-  SwaggerModule.setup('api-docs', app, SwaggerModule.createDocument(app, docs));
+  SwaggerModule.setup(
+    'api-docs',
+    app,
+    SwaggerModule.createDocument(app, docs),
+    {
+      swaggerOptions: {
+        displayRequestDuration: true,
+        filter: true,
+        persistAuthorization: true,
+      },
+    },
+  );
 
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   await app.listen(port);

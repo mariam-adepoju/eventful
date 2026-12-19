@@ -1,5 +1,6 @@
 import {
   INestApplication,
+  RequestMethod,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
@@ -77,13 +78,17 @@ describe('App (e2e)', () => {
       .useValue({
         findPublic: async () => ({ items: [], total: 0 }),
         findById: async (id: string) => (id === eventId ? event : undefined),
+        findBySlug: async (slug: string) =>
+          slug === event.slug ? event : undefined,
       })
       .overrideProvider(PurchasesRepository)
       .useValue(purchasesRepository)
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api');
+    app.setGlobalPrefix('api', {
+      exclude: [{ path: 'events/:slug', method: RequestMethod.GET }],
+    });
     app.enableVersioning({
       type: VersioningType.URI,
       defaultVersion: '1',
@@ -147,10 +152,35 @@ describe('App (e2e)', () => {
       });
   });
 
-  it('registers the ticket routes', () => {
+  it('returns social share links for a public event', () => {
     return request(app.getHttpServer())
-      .get('/api/v1/tickets/me')
-      .expect(401);
+      .get(`/api/v1/share/${event.slug}/links`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.url).toContain(`/api/v1/share/${event.slug}`);
+        expect(body.data.links).toMatchObject({
+          whatsapp: expect.stringContaining('wa.me'),
+          x: expect.stringContaining('x.com/intent/tweet'),
+          facebook: expect.stringContaining('facebook.com/sharer'),
+          linkedin: expect.stringContaining('linkedin.com/sharing'),
+          email: expect.stringContaining('mailto:'),
+        });
+      });
+  });
+
+  it('serves an Open Graph event page', () => {
+    return request(app.getHttpServer())
+      .get(`/api/v1/share/${event.slug}`)
+      .expect(200)
+      .expect('Content-Type', /text\/html/)
+      .expect(({ text }) => {
+        expect(text).toContain('property="og:title"');
+        expect(text).toContain('Free Community Meetup');
+      });
+  });
+
+  it('registers the ticket routes', () => {
+    return request(app.getHttpServer()).get('/api/v1/tickets/me').expect(401);
   });
 
   it('creates a free ticket purchase through the authenticated HTTP route', async () => {

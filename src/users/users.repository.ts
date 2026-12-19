@@ -50,11 +50,13 @@ export class UsersRepository {
     hashedRefreshToken: string | null,
   ): Promise<void> {
     if (hashedRefreshToken) {
+      const currentHashes = sql`COALESCE(${users.hashedRefreshTokens}, ARRAY[]::text[])`;
+      const nextHashes = sql`array_append(${currentHashes}, ${hashedRefreshToken})`;
       await this.database.db
         .update(users)
         .set({
           hashedRefreshToken,
-          hashedRefreshTokens: sql`array_append(COALESCE(${users.hashedRefreshTokens}, ARRAY[]::text[]), ${hashedRefreshToken})`,
+          hashedRefreshTokens: sql`(${nextHashes})[GREATEST(COALESCE(array_length(${users.hashedRefreshTokens}, 1), 0) - 3, 1):COALESCE(array_length(${users.hashedRefreshTokens}, 1), 0) + 1]`,
           updatedAt: new Date(),
         })
         .where(eq(users.id, id));
@@ -82,12 +84,7 @@ export class UsersRepository {
         hashedRefreshTokens: sql`array_replace(COALESCE(${users.hashedRefreshTokens}, ARRAY[]::text[]), ${expectedHash}, ${hashedRefreshToken})`,
         updatedAt: new Date(),
       })
-      .where(
-        and(
-          eq(users.id, id),
-          eq(users.hashedRefreshToken, expectedHash),
-        ),
-      )
+      .where(and(eq(users.id, id), eq(users.hashedRefreshToken, expectedHash)))
       .returning({ id: users.id });
     return Boolean(user);
   }

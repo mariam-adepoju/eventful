@@ -1,142 +1,128 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Eventful API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Eventful is a NestJS 12 / TypeScript backend for event discovery, ticket purchases, QR check-in, creator analytics, reminders, and event sharing. PostgreSQL is the source of truth; public event data and creator analytics use cache-aside.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Requirements
 
-## Description
+- Node.js 22.19+
+- PostgreSQL 16+
+- Paystack test or live secret key
+- Optional Redis instance for a shared cache (otherwise memory cache is used)
+- Optional Resend API key for reminder emails
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Local setup
 
-## Project setup
-
-```bash
-$ npm install
+```powershell
+npm ci
+Copy-Item .env.example .env
 ```
 
-## Configuration
+Set the values in `.env`, including a PostgreSQL `DATABASE_URL`, a Paystack secret key, and three independent secrets. Generate secrets with:
 
-Copy `.env.example` to `.env` and replace the placeholders. Generate unique secrets with:
-
-```bash
+```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Use different values for `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`. The example values satisfy local validation only; never use them in a deployed environment. Keep `QR_SIGNING_SECRET` stable after issuing tickets, since changing it invalidates existing QR codes. Never commit `.env`.
+Keep `.env` private. `APP_URL` is the public base URL of this API and is used to create canonical event-share URLs. `REDIS_URL` is optional; when omitted, the cache is local to the API process. Configure `RESEND_API_KEY` and `EMAIL_FROM` to deliver reminders by email.
 
-## Compile and run the project
+Apply database migrations before starting the API:
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```powershell
+npm run db:migrate
+npm run start:dev
 ```
 
-## Run tests
+Drizzle migrations are kept in `drizzle/` and are applied in order. To generate a migration after editing the schema, run `npm run db:generate`, review the generated SQL, then apply it with `npm run db:migrate`.
 
-```bash
-# unit tests
-$ npm run test
+## API documentation and health
 
-# e2e tests
-$ npm run test:e2e
+- Swagger UI: `http://localhost:3000/api-docs`
+- Versioned API: `http://localhost:3000/api/v1`
+- Liveness: `GET /api/v1/health`
+- Readiness (checks PostgreSQL): `GET /api/v1/health/ready`
+- Public event share page (server-rendered Open Graph metadata): `GET /api/v1/share/:slug`
 
-# test coverage
-$ npm run test:cov
+Swagger documents the versioned API, request DTOs, authentication, and share-link endpoint. Authenticate with a bearer access token using the **Authorize** button.
+
+Useful routes include:
+
+| Method | Route                               | Access                    |
+| ------ | ----------------------------------- | ------------------------- |
+| `GET`  | `/api/v1/events`                    | Public discovery          |
+| `GET`  | `/api/v1/events/slug/:slug`         | Public event details      |
+| `GET`  | `/api/v1/share/:slug/links`         | Public social share links |
+| `GET`  | `/api/v1/share/:slug`               | Public HTML share page    |
+| `POST` | `/api/v1/events`                    | Creator                   |
+| `GET`  | `/api/v1/events/my-events`          | Creator                   |
+| `POST` | `/api/v1/events/:eventId/purchases` | Eventee                   |
+| `GET`  | `/api/v1/tickets/me`                | Eventee                   |
+| `POST` | `/api/v1/events/:eventId/check-in`  | Event creator             |
+| `GET`  | `/api/v1/analytics/overview`        | Creator                   |
+| `GET`  | `/api/v1/analytics/events/:eventId` | Event creator             |
+
+Share links include WhatsApp, X, Facebook, LinkedIn, Telegram, Reddit, and email. The `/api/v1/share/:slug` response is HTML with Open Graph and Twitter card tags so social crawlers can render event previews.
+
+## Cache behavior
+
+| Data                           | TTL        | Invalidation                                          |
+| ------------------------------ | ---------- | ----------------------------------------------------- |
+| Public event discovery results | 20 seconds | Versioned on event update, publish, cancel, or delete |
+| Public event details           | 20 seconds | Versioned on event update, publish, cancel, or delete |
+| Creator analytics              | 15 seconds | Expires naturally                                     |
+
+Payment, ticket, inventory, and check-in data are never cached. Set `REDIS_URL` to use Redis as a shared cache across API instances. Without it, the built-in in-memory cache is used per process; multi-instance deployments should configure Redis.
+
+## Tests and build
+
+```powershell
+npm run build
+npm test
+npm run test:e2e
 ```
+
+The e2e suite runs the HTTP application with mocked persistence. Use a separate test PostgreSQL database for any integration test that applies migrations or writes data.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+The API can run on a Node.js host such as Render or Railway with managed PostgreSQL and optional managed Redis:
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+1. Configure the required environment variables from `.env.example` in the host's secret settings. Set `NODE_ENV=production`, `APP_URL` to the public API origin, and `PORT` to the port supplied by the host.
+2. Set `DATABASE_URL` to the managed PostgreSQL connection string and, optionally, `REDIS_URL` to the managed Redis connection string.
+3. Configure the release/pre-deploy command as `npm run db:migrate`. Do not run migrations independently in every API replica.
+4. Configure the build command as `npm ci && npm run build` and the start command as `npm run start:prod`.
+5. Add the Paystack webhook URL `https://<api-host>/api/v1/payments/paystack/webhook` in the Paystack dashboard. Use Paystack's official test-card documentation while testing with a test secret key.
+6. Configure a health check at `/api/v1/health/ready`; confirm Swagger at `/api-docs` after deployment.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+No hosting provider or deployment credentials are configured in this repository, so deployment itself must be completed from the chosen hosting account.
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Differences from the exam brief
 
-## Observability
+- Notifications are delivered as email reminders; there are no in-app notification routes.
+- Check-in uses `POST /api/v1/events/:eventId/check-in`.
+- Share pages and share-link data are served at `/api/v1/share/:slug` and `/api/v1/share/:slug/links`.
+- `GET /api/v1/tickets/me` lists a user's tickets and associated events. There is no separate upcoming/past attending-events filter; public browsing is provided by `GET /api/v1/events`.
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+## Important configuration
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+See [.env.example](./.env.example). Keep `QR_SIGNING_SECRET` stable after tickets are issued, and use different strong values for the access and refresh JWT secrets.
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+## Scope notes and known limitations
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+- Notifications are delivered as email reminders; there are no in-app notification routes.
+- Check-in uses `POST /api/v1/events/:eventId/check-in`.
+- Share pages and share-link data are served at `/api/v1/share/:slug` and `/api/v1/share/:slug/links`.
+- `GET /api/v1/tickets/me` lists a user's tickets and events. There is no separate upcoming/past filter; public browsing is `GET /api/v1/events`.
+- **Refunds are not automated.** If an event is cancelled, or a payment arrives after the seats are gone, the purchase becomes `REFUND_REQUIRED` and shows in the creator's payment analytics. The refund itself is made from the Paystack dashboard.
+- **Reminder emails are at-least-once.** If the process stops after the email provider accepts a message but before it is recorded, a retry may send a duplicate.
+- **Reminder delivery needs the server running.** A scheduler checks every minute. On a host that sleeps when idle, reminders go out when it wakes.
+- **Email recipients depend on the Resend setup.** Without a verified sending domain, Resend delivers only to the account owner's address. Without `RESEND_API_KEY`, reminders are recorded as `SKIPPED`.
+- Money is stored in kobo (integer). Currency is NGN.
+- A user may hold at most 5 tickets per event. Unpaid checkouts hold seats for 15 minutes.
 
-```bash
-$ npx @nestjs/observe link
-```
+## Try it in five minutes
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+1. Open `/api-docs`. Register a **creator** (`POST /auth/register`) and log in. Click **Authorize** and paste the access token.
+2. `POST /events` with a start time in the future. Optionally add `reminders: [{ "amount": 1, "unit": "DAYS" }]`. Then `PATCH /events/:id/publish`.
+3. Open `/api/v1/share/<slug>` in a browser, and call `/api/v1/share/<slug>/links`.
+4. Register an **eventee** in a second session. `POST /events/:id/purchases`, open the returned Paystack link, and pay with a Paystack test card (see Paystack's test-card docs). A ticket with a QR code appears at `GET /tickets/me`.
+5. As the creator, call `POST /events/:id/check-in` with the QR value. Then call `GET /analytics/overview` and `GET /analytics/payments`.

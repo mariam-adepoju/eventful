@@ -1,0 +1,4 @@
+export const PUBLIC_EVENT_TTL_SECONDS = 20;
+export const ANALYTICS_TTL_SECONDS = 15;
+export const VERSION_TTL_SECONDS = 7 * 24 * 3600;
+export const MEMORY_MAX_ENTRIES = 1000;

@@ -1,5 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Event } from '../database/schema.js';
+import { CacheService } from '../cache/cache.service.js';
+import { MemoryCacheStore } from '../cache/memory-cache.store.js';
 import { EventsRepository } from './events.repository.js';
 import { EventsService } from './event.service.js';
 
@@ -36,15 +38,18 @@ describe('EventsService', () => {
     findById: vi.fn(),
     findBySlug: vi.fn(),
     update: vi.fn(),
+    findPublic: vi.fn(),
+    transition: vi.fn(),
   };
-
+  let cache: CacheService;
   let service: EventsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    cache = new CacheService(new MemoryCacheStore());
     repo.findById.mockResolvedValue(event);
     repo.update.mockResolvedValue(event);
-    service = new EventsService(repo as unknown as EventsRepository);
+    service = new EventsService(repo as unknown as EventsRepository, cache);
   });
 
   it('rejects an empty update', async () => {
@@ -71,6 +76,42 @@ describe('EventsService', () => {
     await expect(
       service.update(event.creatorId, event.id, { venue: '' }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('passes an atomic no-sales guard when changing price', async () => {
+    repo.update.mockResolvedValue({ ...event, price: 600_000 });
+
+    await service.update(event.creatorId, event.id, { price: 600_000 });
+
+    expect(repo.update).toHaveBeenCalledWith(
+      event.id,
+      expect.objectContaining({ price: 600_000 }),
+      { requireNoSales: true },
+    );
+  });
+
+  it('rejects a price change if a purchase reserves tickets during the update', async () => {
+    repo.findById
+      .mockResolvedValueOnce(event)
+      .mockResolvedValueOnce({ ...event, ticketsSold: 1 });
+    repo.update.mockResolvedValue(undefined);
+
+    await expect(
+      service.update(event.creatorId, event.id, { price: 600_000 }),
+    ).rejects.toThrow('Price cannot change after tickets have been sold');
+  });
+
+  it('rejects a capacity reduction if sales race with the update', async () => {
+    repo.findById
+      .mockResolvedValueOnce(event)
+      .mockResolvedValueOnce({ ...event, ticketsSold: 60 });
+    repo.update.mockResolvedValue(undefined);
+
+    await expect(
+      service.update(event.creatorId, event.id, { capacity: 50 }),
+    ).rejects.toThrow(
+      'Capacity cannot be lower than the 60 tickets already sold',
+    );
   });
 
   it('rejects a range where from is after to', async () => {
@@ -114,5 +155,21 @@ describe('EventsService', () => {
     await expect(service.getByIdOrThrow(event.id)).resolves.toMatchObject({
       status: 'CANCELLED',
     });
+  });
+
+  it('caches public event lists and uses a new cache version after publishing', async () => {
+    repo.findPublic.mockResolvedValue({ items: [event], total: 1 });
+    const query = { page: 1, limit: 20 };
+
+    await service.listPublic(query);
+    await service.listPublic(query);
+    expect(repo.findPublic).toHaveBeenCalledTimes(1);
+
+    repo.findById.mockResolvedValue({ ...event, status: 'DRAFT' });
+    repo.transition.mockResolvedValue(event);
+    await service.publish(event.creatorId, event.id);
+    await service.listPublic(query);
+
+    expect(repo.findPublic).toHaveBeenCalledTimes(2);
   });
 });

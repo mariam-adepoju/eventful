@@ -61,16 +61,24 @@ export class EventsRepository {
     return event;
   }
 
-  /** Returns undefined if the event is CANCELLED (or missing). */
+  /** Applies inventory-related edit guards in the same statement as the update. */
   async update(
     id: string,
     values: Partial<NewEvent>,
+    guards: { requireNoSales?: boolean } = {},
   ): Promise<Event | undefined> {
     const [event] = await this.db
       .update(events)
       .set(values)
       .where(
-        and(eq(events.id, id), inArray(events.status, ['DRAFT', 'PUBLISHED'])),
+        and(
+          eq(events.id, id),
+          inArray(events.status, ['DRAFT', 'PUBLISHED']),
+          guards.requireNoSales ? eq(events.ticketsSold, 0) : undefined,
+          values.capacity !== undefined
+            ? lte(events.ticketsSold, values.capacity)
+            : undefined,
+        ),
       )
       .returning();
     return event;

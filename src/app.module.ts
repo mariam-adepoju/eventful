@@ -15,6 +15,8 @@ import { TicketsModule } from './tickets/tickets.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { ScheduleModule } from '@nestjs/schedule';
 import { RemindersModule } from './reminders/reminder.module.js';
+import { SharingModule } from './sharing/sharing.module.js';
+import { CacheModule } from './cache/cache.module.js';
 
 @Module({
   imports: [
@@ -35,6 +37,8 @@ import { RemindersModule } from './reminders/reminder.module.js';
     TicketsModule,
     AnalyticsModule,
     RemindersModule,
+    SharingModule,
+    CacheModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
