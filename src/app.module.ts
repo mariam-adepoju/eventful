@@ -13,6 +13,8 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
+import { ScheduleModule } from '@nestjs/schedule';
+import { RemindersModule } from './reminders/reminder.module.js';
 
 @Module({
   imports: [
@@ -23,6 +25,7 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
       validate: validateEnv,
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     UsersModule,
     AuthModule,
@@ -31,6 +34,7 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     PurchasesModule,
     TicketsModule,
     AnalyticsModule,
+    RemindersModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsIn,
   IsInt,
@@ -11,9 +13,12 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { EVENT_CATEGORIES, type EventCategory } from '../events.constants.js';
+import { ReminderOffsetDto } from '../../reminders/dto/reminder-offset.dto.js';
+import { MAX_REMINDERS_PER_EVENT } from '../../reminders/reminders.constants.js';
 
 export class CreateEventDto {
   @ApiProperty({ example: 'Lagos Jazz Night' })
@@ -91,4 +96,20 @@ export class CreateEventDto {
   @Min(1)
   @Max(100_000)
   capacity!: number;
+
+  @ApiPropertyOptional({
+    type: [ReminderOffsetDto],
+    description:
+      'Emails sent to ticket holders before the event, e.g. 1 week and 1 day before',
+    example: [
+      { amount: 1, unit: 'WEEKS' },
+      { amount: 1, unit: 'DAYS' },
+    ],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_REMINDERS_PER_EVENT)
+  @ValidateNested({ each: true })
+  @Type(() => ReminderOffsetDto)
+  reminders?: ReminderOffsetDto[];
 }

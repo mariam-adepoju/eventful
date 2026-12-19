@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Logger,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -20,18 +21,42 @@ import { ListEventsQueryDto } from './dto/list-event-query.dto.js';
 import { MyEventsQueryDto } from './dto/my-events-query.dto.js';
 import { UpdateEventDto } from './dto/update-event.dto.js';
 import { EventsService } from './event.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
 
 @ApiTags('Events')
 @Controller('events')
 export class EventsController {
-  constructor(private readonly events: EventsService) {}
+  private readonly logger = new Logger(EventsController.name);
+
+  constructor(
+    private readonly events: EventsService,
+    private readonly reminders: RemindersService,
+  ) {}
 
   @Post()
   @Auth('CREATOR')
   @ApiOperation({ summary: 'Create an event (starts as DRAFT)' })
   @ResponseMessage('Event created')
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateEventDto) {
-    return this.events.create(user.sub, dto);
+  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateEventDto) {
+    const minutes = this.reminders.validateForNewEvent(
+      dto.reminders,
+      new Date(dto.startAt),
+    );
+    const event = await this.events.create(user.sub, dto);
+    try {
+      const reminders = await this.reminders.addForNewEvent(event.id, minutes);
+      return { ...event, reminders };
+    } catch (error) {
+      try {
+        await this.events.remove(user.sub, event.id);
+      } catch (cleanupError) {
+        this.logger.error(
+          `Failed to remove event ${event.id} after saving reminders failed`,
+          cleanupError instanceof Error ? cleanupError.stack : String(cleanupError),
+        );
+      }
+      throw error;
+    }
   }
 
   @Get()

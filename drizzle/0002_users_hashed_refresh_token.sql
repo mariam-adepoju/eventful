@@ -1,1 +1,2 @@
-ALTER TABLE "users" ADD COLUMN "hashed_refresh_token" text;
+ALTER TABLE "users"
+ADD COLUMN IF NOT EXISTS "hashed_refresh_token" text;

@@ -60,11 +60,14 @@ export class PaymentsController {
       'Paystack redirect target: verifies the payment and shows the result',
   })
   @ResponseMessage('Payment status retrieved')
-  callback(
+  async callback(
     @Query('reference') reference?: string,
     @Query('trxref') trxref?: string,
   ) {
-    return this.purchases.verifyAndSettle(reference ?? trxref ?? '');
+    const purchase = await this.purchases.verifyAndSettle(
+      reference ?? trxref ?? '',
+    );
+    return { reference: purchase.reference, status: purchase.status };
   }
 
   @Get('verify/:reference')

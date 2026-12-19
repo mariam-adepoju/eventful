@@ -224,6 +224,11 @@ export class PurchasesService {
     return this.repo.expireStalePending();
   }
 
+  /** For the scheduled cleanup job: paid purchases of cancelled events need refunds. */
+  settleCancelledEvents() {
+    return this.repo.settleCancelledEvents();
+  }
+
   private async getOwned(
     userId: string,
     purchaseId: string,

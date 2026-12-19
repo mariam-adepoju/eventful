@@ -180,3 +180,103 @@ export const tickets = pgTable(
 export type Purchase = typeof purchases.$inferSelect;
 export type Ticket = typeof tickets.$inferSelect;
 export type PurchaseStatus = (typeof purchaseStatusEnum.enumValues)[number];
+
+// Reminder set by the CREATOR: every ticket holder of the event gets an email at this offset.
+export const eventReminders = pgTable(
+  'event_reminders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    offsetMinutes: integer('offset_minutes').notNull(), // minutes BEFORE the event starts
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('event_reminders_event_offset_uq').on(
+      t.eventId,
+      t.offsetMinutes,
+    ),
+    check(
+      'event_reminders_offset_range',
+      sql`${t.offsetMinutes} BETWEEN 5 AND 43200`,
+    ),
+  ],
+);
+
+// Reminder set by an EVENTEE for themselves, for any published event.
+export const userReminders = pgTable(
+  'user_reminders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    offsetMinutes: integer('offset_minutes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('user_reminders_user_event_offset_uq').on(
+      t.userId,
+      t.eventId,
+      t.offsetMinutes,
+    ),
+    index('user_reminders_event_idx').on(t.eventId),
+    check(
+      'user_reminders_offset_range',
+      sql`${t.offsetMinutes} BETWEEN 5 AND 43200`,
+    ),
+  ],
+);
+
+export const deliveryStatusEnum = pgEnum('reminder_delivery_status', [
+  'PENDING',
+  'SENT',
+  'FAILED',
+  'SKIPPED',
+]);
+
+//One row per (event, person, offset) we have tried to email. The unique index is what makes
+export const reminderDeliveries = pgTable(
+  'reminder_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    offsetMinutes: integer('offset_minutes').notNull(),
+    source: text('source').notNull(), // 'CREATOR' | 'SELF'
+    status: deliveryStatusEnum('status').notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('reminder_deliveries_once_uq').on(
+      t.eventId,
+      t.userId,
+      t.offsetMinutes,
+    ),
+    index('reminder_deliveries_status_idx').on(t.status, t.attempts),
+  ],
+);
+
+export type EventReminder = typeof eventReminders.$inferSelect;
+export type UserReminder = typeof userReminders.$inferSelect;

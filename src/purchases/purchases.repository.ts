@@ -7,7 +7,6 @@ import {
   gt,
   inArray,
   lte,
-  ne,
   sql,
 } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service.js';
@@ -150,8 +149,8 @@ export class PurchasesRepository {
   }
 
   /**
-   * PENDING -> PAID and issue tickets. False if it was not PENDING or if its
-   * event has been cancelled, so the caller can flag the payment for a refund.
+   * PENDING -> PAID and issue tickets. False if it was not PENDING or if sales
+   * have closed, so the caller can flag the payment for a refund.
    */
   async markPaid(id: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {
@@ -167,7 +166,12 @@ export class PurchasesRepository {
               tx
                 .select({ id: events.id })
                 .from(events)
-                .where(ne(events.status, 'CANCELLED')),
+                .where(
+                  and(
+                    eq(events.status, 'PUBLISHED'),
+                    gt(events.endAt, new Date()),
+                  ),
+                ),
             ),
           ),
         )
@@ -175,6 +179,61 @@ export class PurchasesRepository {
       if (!p) return false;
       await this.insertTickets(tx, p);
       return true;
+    });
+  }
+
+  /**
+   * After cancellation, mark paid purchases requiring refunds and close unpaid holds.
+   * Free purchases stay PAID. Repeated runs make no further changes.
+   */
+  async settleCancelledEvents(): Promise<{
+    refundRequired: number;
+    failedHolds: number;
+  }> {
+    return this.db.transaction(async (tx) => {
+      const cancelled = tx
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.status, 'CANCELLED'));
+
+      const refunds = await tx
+        .update(purchases)
+        .set({ status: 'REFUND_REQUIRED' })
+        .where(
+          and(
+            eq(purchases.status, 'PAID'),
+            gt(purchases.totalAmount, 0),
+            inArray(purchases.eventId, cancelled),
+          ),
+        )
+        .returning({ id: purchases.id });
+
+      const holds = await tx
+        .update(purchases)
+        .set({ status: 'FAILED' })
+        .where(
+          and(
+            eq(purchases.status, 'PENDING'),
+            inArray(purchases.eventId, cancelled),
+          ),
+        )
+        .returning({
+          eventId: purchases.eventId,
+          quantity: purchases.quantity,
+        });
+
+      const perEvent = new Map<string, number>();
+      for (const hold of holds) {
+        perEvent.set(
+          hold.eventId,
+          (perEvent.get(hold.eventId) ?? 0) + hold.quantity,
+        );
+      }
+      for (const [eventId, quantity] of perEvent) {
+        await this.releaseSeats(tx, eventId, quantity);
+      }
+
+      return { refundRequired: refunds.length, failedHolds: holds.length };
     });
   }
 
