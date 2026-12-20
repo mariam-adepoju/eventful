@@ -13,6 +13,7 @@ import { UsersService } from './../src/users/users.service.js';
 import { EventsRepository } from './../src/events/events.repository.js';
 import { PurchasesRepository } from './../src/purchases/purchases.repository.js';
 import { MAX_TICKETS_PER_USER } from './../src/purchases/purchases.constants.js';
+import { configureCors } from './../src/config/cors.js';
 
 const eventId = 'c41ef56f-6109-4ab9-8428-24671ca1a301';
 const purchaseId = 'e983aa35-f865-4e49-988c-2ca622c61020';
@@ -89,6 +90,10 @@ describe('App (e2e)', () => {
     app.setGlobalPrefix('api', {
       exclude: [{ path: 'events/:slug', method: RequestMethod.GET }],
     });
+    configureCors(
+      app,
+      'https://web.eventful.test, https://admin.eventful.test',
+    );
     app.enableVersioning({
       type: VersioningType.URI,
       defaultVersion: '1',
@@ -122,6 +127,30 @@ describe('App (e2e)', () => {
         expect(body.success).toBe(true);
         expect(body.data.status).toBe('ready');
       });
+  });
+
+  it('allows configured browser origins and handles CORS preflight requests', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/events')
+      .set('Origin', 'https://web.eventful.test')
+      .expect(200)
+      .expect('Access-Control-Allow-Origin', 'https://web.eventful.test');
+
+    await request(app.getHttpServer())
+      .options('/api/v1/events')
+      .set('Origin', 'https://admin.eventful.test')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type')
+      .expect(204)
+      .expect('Access-Control-Allow-Origin', 'https://admin.eventful.test')
+      .expect('Access-Control-Allow-Methods', /POST/)
+      .expect('Access-Control-Allow-Headers', /authorization/i);
+
+    const disallowed = await request(app.getHttpServer())
+      .get('/api/v1/events')
+      .set('Origin', 'https://unlisted.eventful.test')
+      .expect(200);
+    expect(disallowed.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('registers an account and returns an access token', () => {

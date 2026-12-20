@@ -17,6 +17,7 @@ const envSchema = z
       .default('development'),
     APP_NAME: z.string().trim().min(1).default('Eventful'),
     APP_URL: z.string().url(),
+    CORS_ORIGINS: z.string().optional(),
     REDIS_URL: z
       .url()
       .refine((value) => /^rediss?:\/\//i.test(value), {

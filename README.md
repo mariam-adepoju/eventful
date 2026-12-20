@@ -82,25 +82,28 @@ npm run test:e2e
 
 The e2e suite runs the HTTP application with mocked persistence. Use a separate test PostgreSQL database for any integration test that applies migrations or writes data.
 
+The PostgreSQL integration suite verifies concurrent ticket reservations and reminder limits against real database transactions and advisory locks. It never uses `DATABASE_URL`; configure a disposable database whose name includes `test`, then run:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://<user>:<password>@localhost:5432/eventful_test"
+npm run test:integration
+```
+
+The suite applies pending migrations and removes the rows it creates. Do not point `TEST_DATABASE_URL` at a development or production database.
+
 ## Deployment
 
 The API can run on a Node.js host such as Render or Railway with managed PostgreSQL and optional managed Redis:
 
 1. Configure the required environment variables from `.env.example` in the host's secret settings. Set `NODE_ENV=production`, `APP_URL` to the public API origin, and `PORT` to the port supplied by the host.
 2. Set `DATABASE_URL` to the managed PostgreSQL connection string and, optionally, `REDIS_URL` to the managed Redis connection string.
-3. Configure the release/pre-deploy command as `npm run db:migrate`. Do not run migrations independently in every API replica.
-4. Configure the build command as `npm ci && npm run build` and the start command as `npm run start:prod`.
-5. Add the Paystack webhook URL `https://<api-host>/api/v1/payments/paystack/webhook` in the Paystack dashboard. Use Paystack's official test-card documentation while testing with a test secret key.
-6. Configure a health check at `/api/v1/health/ready`; confirm Swagger at `/api-docs` after deployment.
+3. Set `CORS_ORIGINS` to a comma-separated list of allowed browser origins. If unset or empty, the API allows browser requests from any origin; restrict this when deploying a browser frontend.
+4. Configure the release/pre-deploy command as `npm run db:migrate`. Do not run migrations independently in every API replica.
+5. Configure the build command as `npm ci && npm run build` and the start command as `npm run start:prod`.
+6. Add the Paystack webhook URL `https://<api-host>/api/v1/payments/paystack/webhook` in the Paystack dashboard. Use Paystack's official test-card documentation while testing with a test secret key.
+7. Configure a health check at `/api/v1/health/ready`; confirm Swagger at `/api-docs` after deployment.
 
 No hosting provider or deployment credentials are configured in this repository, so deployment itself must be completed from the chosen hosting account.
-
-## Differences from the exam brief
-
-- Notifications are delivered as email reminders; there are no in-app notification routes.
-- Check-in uses `POST /api/v1/events/:eventId/check-in`.
-- Share pages and share-link data are served at `/api/v1/share/:slug` and `/api/v1/share/:slug/links`.
-- `GET /api/v1/tickets/me` lists a user's tickets and associated events. There is no separate upcoming/past attending-events filter; public browsing is provided by `GET /api/v1/events`.
 
 ## Important configuration
 
@@ -115,6 +118,7 @@ See [.env.example](./.env.example). Keep `QR_SIGNING_SECRET` stable after ticket
 - **Refunds are not automated.** If an event is cancelled, or a payment arrives after the seats are gone, the purchase becomes `REFUND_REQUIRED` and shows in the creator's payment analytics. The refund itself is made from the Paystack dashboard.
 - **Reminder emails are at-least-once.** If the process stops after the email provider accepts a message but before it is recorded, a retry may send a duplicate.
 - **Reminder delivery needs the server running.** A scheduler checks every minute. On a host that sleeps when idle, reminders go out when it wakes.
+- **Rate-limit counters are per instance.** This is suitable for a single-instance deployment; use shared storage if scaling horizontally.
 - **Email recipients depend on the Resend setup.** Without a verified sending domain, Resend delivers only to the account owner's address. Without `RESEND_API_KEY`, reminders are recorded as `SKIPPED`.
 - Money is stored in kobo (integer). Currency is NGN.
 - A user may hold at most 5 tickets per event. Unpaid checkouts hold seats for 15 minutes.

@@ -4,6 +4,7 @@ import type {
   DueReminder,
   RemindersRepository,
 } from './reminders.repository.js';
+import { ReminderLimitError } from './reminders.repository.js';
 import { RemindersService } from './reminders.service.js';
 
 describe('RemindersService', () => {
@@ -24,6 +25,11 @@ describe('RemindersService', () => {
     claim: vi.fn(),
     findRetryable: vi.fn(),
     claimRetry: vi.fn(),
+    findEvent: vi.fn(),
+    listEventReminders: vi.fn(),
+    insertEventReminders: vi.fn(),
+    countUserReminders: vi.fn(),
+    insertUserReminder: vi.fn(),
     markSent: vi.fn(),
     markSkipped: vi.fn(),
     markFailed: vi.fn(),
@@ -33,6 +39,12 @@ describe('RemindersService', () => {
     isLive: false,
   };
   const config = { get: vi.fn().mockReturnValue('https://eventful.example') };
+  const event = {
+    id: due.eventId,
+    creatorId: due.userId,
+    status: 'PUBLISHED' as const,
+    startAt: new Date(Date.now() + 14 * 24 * 60 * 60_000),
+  };
 
   let service: RemindersService;
 
@@ -40,6 +52,10 @@ describe('RemindersService', () => {
     vi.clearAllMocks();
     repo.findDue.mockResolvedValue([]);
     repo.findRetryable.mockResolvedValue([]);
+    repo.findEvent.mockResolvedValue(event);
+    repo.listEventReminders.mockResolvedValue([]);
+    repo.insertEventReminders.mockResolvedValue([]);
+    repo.countUserReminders.mockResolvedValue(0);
     email.isLive = false;
     service = new RemindersService(
       repo as unknown as RemindersRepository,
@@ -87,5 +103,63 @@ describe('RemindersService', () => {
 
     expect(repo.claimRetry).toHaveBeenCalledWith('stale-delivery-id');
     expect(repo.markSent).toHaveBeenCalledWith('stale-delivery-id');
+  });
+
+  it('passes the creator reminder limit to the atomic insert', async () => {
+    await service.addForEvent(due.userId, due.eventId, {
+      reminders: [
+        { amount: 1, unit: 'WEEKS' },
+        { amount: 1, unit: 'DAYS' },
+      ],
+    });
+
+    expect(repo.insertEventReminders).toHaveBeenCalledWith(
+      due.eventId,
+      [10_080, 1_440],
+      5,
+    );
+  });
+
+  it('maps an atomic creator reminder limit violation to a bad request', async () => {
+    repo.insertEventReminders.mockRejectedValue(new ReminderLimitError());
+
+    await expect(
+      service.addForEvent(due.userId, due.eventId, {
+        reminders: [{ amount: 1, unit: 'DAYS' }],
+      }),
+    ).rejects.toThrow('An event can have at most 5 reminders');
+  });
+
+  it('passes the eventee reminder limit to the atomic insert', async () => {
+    repo.insertUserReminder.mockResolvedValue({
+      id: 'reminder-id',
+      userId: due.userId,
+      eventId: due.eventId,
+      offsetMinutes: 1_440,
+      createdAt: new Date(),
+    });
+
+    await service.addMine(due.userId, due.eventId, {
+      amount: 1,
+      unit: 'DAYS',
+    });
+
+    expect(repo.insertUserReminder).toHaveBeenCalledWith(
+      due.userId,
+      due.eventId,
+      1_440,
+      5,
+    );
+  });
+
+  it('maps an atomic eventee reminder limit violation to a bad request', async () => {
+    repo.insertUserReminder.mockRejectedValue(new ReminderLimitError());
+
+    await expect(
+      service.addMine(due.userId, due.eventId, {
+        amount: 1,
+        unit: 'DAYS',
+      }),
+    ).rejects.toThrow('You can set at most 5 reminders per event');
   });
 });

@@ -66,13 +66,14 @@ describe('CacheService', () => {
       nested: [{ endAt: date }],
     }));
 
-    const value = await cache.getOrSet('key', 10, async () => {
+    type Cached = { title: string; startAt: Date; nested: { endAt: Date }[] };
+    const value = await cache.getOrSet<Cached>('key', 10, async () => {
       throw new Error('cache miss');
     });
 
-    expect(value?.startAt).toBeInstanceOf(Date);
-    expect(value?.nested[0]?.endAt).toBeInstanceOf(Date);
-    expect(value?.title).toBe(date.toISOString());
+    expect(value.startAt).toBeInstanceOf(Date);
+    expect(value.nested[0]?.endAt).toBeInstanceOf(Date);
+    expect(value.title).toBe(date.toISOString());
   });
 
   it('makes old namespace entries unreachable after invalidation', async () => {

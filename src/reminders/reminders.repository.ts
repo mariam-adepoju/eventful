@@ -15,6 +15,9 @@ import {
   STALE_CLAIM_MINUTES,
 } from './reminders.constants.js';
 
+/** Raised when an atomic reminder insert would exceed its configured limit. */
+export class ReminderLimitError extends Error {}
+
 /** One email we owe somebody. */
 export interface DueReminder {
   eventId: string;
@@ -69,13 +72,32 @@ export class RemindersRepository {
     return row?.n ?? 0;
   }
 
-  /** Inserts offsets, silently skipping ones that already exist. Returns all reminders of the event. */
-  async insertEventReminders(eventId: string, offsets: number[]) {
+  /**
+   * Inserts offsets, silently skipping existing ones. The per-event lock keeps
+   * concurrent inserts from exceeding the limit.
+   */
+  async insertEventReminders(
+    eventId: string,
+    offsets: number[],
+    max = Number.POSITIVE_INFINITY,
+  ) {
     if (offsets.length > 0) {
-      await this.db
-        .insert(eventReminders)
-        .values(offsets.map((offsetMinutes) => ({ eventId, offsetMinutes })))
-        .onConflictDoNothing();
+      await this.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`event-reminders:${eventId}`}, 0))`,
+        );
+        const existing = await tx
+          .select({ offsetMinutes: eventReminders.offsetMinutes })
+          .from(eventReminders)
+          .where(eq(eventReminders.eventId, eventId));
+        const have = new Set(existing.map((row) => row.offsetMinutes));
+        const fresh = new Set(offsets.filter((offset) => !have.has(offset)));
+        if (have.size + fresh.size > max) throw new ReminderLimitError();
+        await tx
+          .insert(eventReminders)
+          .values(offsets.map((offsetMinutes) => ({ eventId, offsetMinutes })))
+          .onConflictDoNothing();
+      });
     }
     return this.listEventReminders(eventId);
   }
@@ -113,18 +135,34 @@ export class RemindersRepository {
     return row?.n ?? 0;
   }
 
-  /** Undefined = this exact reminder already exists. */
+  /** Undefined = this exact reminder already exists. The count and insert are atomic. */
   async insertUserReminder(
     userId: string,
     eventId: string,
     offsetMinutes: number,
+    max = Number.POSITIVE_INFINITY,
   ) {
-    const [row] = await this.db
-      .insert(userReminders)
-      .values({ userId, eventId, offsetMinutes })
-      .onConflictDoNothing()
-      .returning();
-    return row;
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`user-reminders:${userId}:${eventId}`}, 0))`,
+      );
+      const [row] = await tx
+        .select({ n: count() })
+        .from(userReminders)
+        .where(
+          and(
+            eq(userReminders.userId, userId),
+            eq(userReminders.eventId, eventId),
+          ),
+        );
+      if ((row?.n ?? 0) >= max) throw new ReminderLimitError();
+      const [created] = await tx
+        .insert(userReminders)
+        .values({ userId, eventId, offsetMinutes })
+        .onConflictDoNothing()
+        .returning();
+      return created;
+    });
   }
 
   async findUserReminders(userId: string, page: number, limit: number) {

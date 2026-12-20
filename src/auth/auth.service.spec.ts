@@ -32,21 +32,20 @@ describe('AuthService', () => {
   const passwords = {
     verify: vi.fn<PasswordService['verify']>(),
   };
+  const configValues: Record<string, string> = {
+    JWT_ACCESS_SECRET: 'access-secret-at-least-32-characters',
+    JWT_ACCESS_EXPIRES_IN: '15m',
+    JWT_REFRESH_SECRET: 'refresh-secret-at-least-32-characters',
+    JWT_REFRESH_EXPIRES_IN: '7d',
+  };
   const config = {
-    getOrThrow: vi.fn((key: string) => {
-      const values: Record<string, string> = {
-        JWT_ACCESS_SECRET: 'access-secret-at-least-32-characters',
-        JWT_ACCESS_EXPIRES_IN: '15m',
-        JWT_REFRESH_SECRET: 'refresh-secret-at-least-32-characters',
-        JWT_REFRESH_EXPIRES_IN: '7d',
-      };
-      return values[key];
-    }),
+    getOrThrow: vi.fn((key: string) => configValues[key]),
   };
   let service: AuthService;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    config.getOrThrow.mockImplementation((key: string) => configValues[key]);
     jwt.signAsync
       .mockResolvedValueOnce('signed-access-token')
       .mockResolvedValueOnce('signed-refresh-token');

@@ -15,6 +15,7 @@ import { ReminderOffsetDto } from './dto/reminder-offset.dto.js';
 import { BATCH_SIZE, MAX_REMINDERS_PER_EVENT } from './reminders.constants.js';
 import {
   type DueReminder,
+  ReminderLimitError,
   RemindersRepository,
 } from './reminders.repository.js';
 import {
@@ -70,7 +71,20 @@ export class RemindersService {
         `An event can have at most ${MAX_REMINDERS_PER_EVENT} reminders`,
       );
     }
-    return this.repo.insertEventReminders(eventId, minutes);
+    try {
+      return await this.repo.insertEventReminders(
+        eventId,
+        minutes,
+        MAX_REMINDERS_PER_EVENT,
+      );
+    } catch (error) {
+      if (error instanceof ReminderLimitError) {
+        throw new BadRequestException(
+          `An event can have at most ${MAX_REMINDERS_PER_EVENT} reminders`,
+        );
+      }
+      throw error;
+    }
   }
 
   async listForEvent(creatorId: string, eventId: string) {
@@ -104,11 +118,22 @@ export class RemindersService {
         `You can set at most ${MAX_REMINDERS_PER_EVENT} reminders per event`,
       );
     }
-    const created = await this.repo.insertUserReminder(
-      userId,
-      eventId,
-      minutes,
-    );
+    let created;
+    try {
+      created = await this.repo.insertUserReminder(
+        userId,
+        eventId,
+        minutes,
+        MAX_REMINDERS_PER_EVENT,
+      );
+    } catch (error) {
+      if (error instanceof ReminderLimitError) {
+        throw new BadRequestException(
+          `You can set at most ${MAX_REMINDERS_PER_EVENT} reminders per event`,
+        );
+      }
+      throw error;
+    }
     if (!created)
       throw new ConflictException('You already have a reminder for that time');
     return created;

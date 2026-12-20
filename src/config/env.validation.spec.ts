@@ -65,4 +65,16 @@ describe('validateEnv', () => {
     ).toThrow();
     expect(validateEnv(validEnv)).not.toHaveProperty('REDIS_URL');
   });
+
+  it('accepts an optional comma-separated CORS origin setting', () => {
+    expect(
+      validateEnv({
+        ...validEnv,
+        CORS_ORIGINS: 'https://app.example.com,https://admin.example.com',
+      }),
+    ).toMatchObject({
+      CORS_ORIGINS: 'https://app.example.com,https://admin.example.com',
+    });
+    expect(validateEnv(validEnv)).not.toHaveProperty('CORS_ORIGINS');
+  });
 });
