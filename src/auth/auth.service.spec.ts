@@ -13,7 +13,6 @@ describe('AuthService', () => {
     email: 'ada@example.com',
     passwordHash: '$2b$12$stored-hash',
     hashedRefreshToken: null,
-    hashedRefreshTokens: [],
     role: 'EVENTEE',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -94,10 +93,7 @@ describe('AuthService', () => {
       }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
-    expect(passwords.verify).toHaveBeenCalledWith(
-      'StrongPass123',
-      undefined,
-    );
+    expect(passwords.verify).toHaveBeenCalledWith('StrongPass123', undefined);
   });
 
   it('rotates a valid refresh token atomically', async () => {
@@ -123,22 +119,18 @@ describe('AuthService', () => {
 
   it('only allows the current login session to refresh, then rejects it after logout', async () => {
     let currentHash: string | null = null;
-    const hashes: string[] = [];
     users.findByEmailWithHash.mockResolvedValue(user);
     users.findByIdWithRefreshToken.mockImplementation(async () => ({
       ...user,
       hashedRefreshToken: currentHash,
-      hashedRefreshTokens: hashes,
     }));
     users.saveRefreshTokenHash.mockImplementation(async (_id, hash) => {
       currentHash = hash;
-      if (hash) hashes.push(hash);
     });
     users.replaceRefreshTokenHash.mockImplementation(
       async (_id, expectedHash, newHash) => {
         if (currentHash !== expectedHash) return false;
         currentHash = newHash;
-        hashes.push(newHash);
         return true;
       },
     );
@@ -161,12 +153,15 @@ describe('AuthService', () => {
     const sessionA = await service.login(credentials);
     const sessionB = await service.login(credentials);
 
+    // Logging in again replaced session A's token, so A can no longer refresh.
     await expect(service.refresh(sessionA.refreshToken)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
-    await expect(service.refresh(sessionB.refreshToken)).resolves.toMatchObject({
-      refreshToken: 'refresh-C',
-    });
+    await expect(service.refresh(sessionB.refreshToken)).resolves.toMatchObject(
+      {
+        refreshToken: 'refresh-C',
+      },
+    );
 
     await service.logout(user.id);
     await expect(service.refresh('refresh-C')).rejects.toBeInstanceOf(
@@ -181,9 +176,9 @@ describe('AuthService', () => {
       tokenUse: 'access',
     });
 
-    await expect(
-      service.refresh('signed-access-token'),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.refresh('signed-access-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
     expect(users.findByIdWithRefreshToken).not.toHaveBeenCalled();
   });
 
