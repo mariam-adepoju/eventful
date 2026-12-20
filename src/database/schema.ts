@@ -18,11 +18,8 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  /** Hash of the user's current refresh token. One active session per user. */
   hashedRefreshToken: text('hashed_refresh_token'),
-  hashedRefreshTokens: text('hashed_refresh_tokens')
-    .array()
-    .notNull()
-    .default([]),
   role: roleEnum('role').notNull().default('EVENTEE'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
@@ -32,7 +29,6 @@ export const users = pgTable('users', {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
-
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 
@@ -243,7 +239,9 @@ export const deliveryStatusEnum = pgEnum('reminder_delivery_status', [
   'SKIPPED',
 ]);
 
-//One row per (event, person, offset) we have tried to email. The unique index is what makes
+// One row per (event, person, offset) we have tried to email. The unique index is what makes
+// each reminder email go out at most once, even if several servers run the scheduler together.
+
 export const reminderDeliveries = pgTable(
   'reminder_deliveries',
   {

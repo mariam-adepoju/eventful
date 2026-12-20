@@ -9,7 +9,6 @@ export function toPublicUser(user: User): PublicUser {
   const {
     passwordHash: _passwordHash,
     hashedRefreshToken: _hashedRefreshToken,
-    hashedRefreshTokens: _hashedRefreshTokens,
     ...publicUser
   } = user;
   return publicUser;
