@@ -1,9 +1,6 @@
 import type { User } from '../database/schema.js';
 
-export type PublicUser = Omit<
-  User,
-  'passwordHash' | 'hashedRefreshToken' | 'hashedRefreshTokens'
->;
+export type PublicUser = Omit<User, 'passwordHash' | 'hashedRefreshToken'>;
 
 export function toPublicUser(user: User): PublicUser {
   const {
