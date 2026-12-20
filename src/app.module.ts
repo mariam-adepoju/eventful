@@ -6,7 +6,7 @@ import { HealthModule } from './health/health.module.js';
 import { UsersModule } from './users/users.module.js';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
-import { ResponseInterceptor } from './common/middleware/response.interceptor.js';
+import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { AuthModule } from './auth/auth.module.js';
 import { EventsModule } from './events/events.module.js';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';

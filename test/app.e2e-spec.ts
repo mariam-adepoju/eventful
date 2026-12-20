@@ -87,9 +87,7 @@ describe('App (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.setGlobalPrefix('api', {
-      exclude: [{ path: 'events/:slug', method: RequestMethod.GET }],
-    });
+    app.setGlobalPrefix('api');
     configureCors(
       app,
       'https://web.eventful.test, https://admin.eventful.test',
@@ -195,6 +193,16 @@ describe('App (e2e)', () => {
           email: expect.stringContaining('mailto:'),
         });
       });
+  });
+
+  it('serves the event routes under /api/v1 (my-events is protected, unknown id is 404)', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/events/my-events')
+      .expect(401);
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/events/00000000-0000-4000-8000-000000000000')
+      .expect(404);
+    expect(res.body.message).toBe('Event not found');
   });
 
   it('serves an Open Graph event page', () => {

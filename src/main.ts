@@ -1,12 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
-import {
-  ValidationPipe,
-  Logger,
-  RequestMethod,
-  VersioningType,
-} from '@nestjs/common';
+import { ValidationPipe, Logger, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { configureCors } from './config/cors.js';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -23,9 +18,7 @@ async function bootstrap() {
   app.use(cookieParser());
 
   app.use(helmet());
-  app.setGlobalPrefix('api', {
-    exclude: [{ path: 'events/:slug', method: RequestMethod.GET }],
-  });
+  app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(
     new ValidationPipe({
